@@ -1,0 +1,57 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Platform registry ───────────────────────────────────────────────────────
+// To add a new platform: insert a row here + create /platforms/<id>/ adapter.
+// Nothing else in the schema changes.
+model Platform {
+  id          String   @id        // "trakt" | "letterboxd" | "imdb" | "simkl" ...
+  displayName String              // "Trakt", "Letterboxd" ...
+  description String?
+  iconUrl     String?
+  authMethod  String              // "zip_upload" | "oauth" | "api_key"
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  cards WatchCard[]
+
+  @@map("platforms")
+}
+
+// ─── The ONLY thing we permanently store ────────────────────────────────────
+// One row = one shareable personality card.
+// Accessed via GET /api/result?id=<shareId>
+model WatchCard {
+  // Public share ID — used in the URL  e.g. ?id=abc123xyz
+  shareId     String   @id @default(cuid())
+
+  // Which platform generated this card
+  platformId  String
+  platform    Platform @relation(fields: [platformId], references: [id])
+
+  // Personality data — everything needed to render the share card
+  // Stored as JSON so the shape can evolve per-platform without schema changes
+  personality Json
+
+  // Lightweight denormalized fields for listing / SEO (no PII)
+  title       String?   // e.g. "Alex's 2024 Trakt Wrapped"
+  year        Int?      // recap year if applicable
+  totalHours  Int?      // rough watch time for preview text
+  topGenre    String?   // top genre label for preview text
+  cardTheme   String?   @default("dark") // future: theme variants
+
+  // Soft expiry — cards can optionally expire
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+  viewCount   Int       @default(0)
+
+  @@index([platformId])
+  @@index([createdAt])
+  @@map("watch_cards")
+}
